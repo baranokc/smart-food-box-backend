@@ -3,11 +3,13 @@ using Microsoft.EntityFrameworkCore;
 using SmartFoodBox.Api.Data;
 using SmartFoodBox.Api.DTOs;
 using SmartFoodBox.Api.Entities;
+using Microsoft.AspNetCore.Authorization;
 
 namespace SmartFoodBox.Api.Controllers;
 
 [ApiController]
 [Route("api")]
+[Authorize]
 public class FoodItemsController : ControllerBase
 {
     private readonly AppDbContext _db;
