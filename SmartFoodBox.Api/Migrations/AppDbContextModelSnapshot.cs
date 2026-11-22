@@ -115,6 +115,41 @@ namespace SmartFoodBox.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("SmartFoodBox.Api.Entities.ConsumptionHistory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BoxId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ConsumedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<double>("ConsumedQuantity")
+                        .HasColumnType("double precision");
+
+                    b.Property<Guid?>("FoodItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("FoodName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("QuantityUnit")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BoxId");
+
+                    b.HasIndex("FoodItemId");
+
+                    b.ToTable("ConsumptionHistories");
+                });
+
             modelBuilder.Entity("SmartFoodBox.Api.Entities.FoodBox", b =>
                 {
                     b.Property<Guid>("Id")
@@ -260,6 +295,45 @@ namespace SmartFoodBox.Api.Migrations
                     b.HasIndex("CategoryId");
 
                     b.ToTable("FoodItems");
+                });
+
+            modelBuilder.Entity("SmartFoodBox.Api.Entities.FoodWasteLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BoxId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("FoodItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("FoodName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("LoggedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("QuantityUnit")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<double>("WastedQuantity")
+                        .HasColumnType("double precision");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BoxId");
+
+                    b.HasIndex("FoodItemId");
+
+                    b.ToTable("FoodWasteLogs");
                 });
 
             modelBuilder.Entity("SmartFoodBox.Api.Entities.Notification", b =>
@@ -483,6 +557,23 @@ namespace SmartFoodBox.Api.Migrations
                     b.Navigation("Sensor");
                 });
 
+            modelBuilder.Entity("SmartFoodBox.Api.Entities.ConsumptionHistory", b =>
+                {
+                    b.HasOne("SmartFoodBox.Api.Entities.FoodBox", "Box")
+                        .WithMany()
+                        .HasForeignKey("BoxId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SmartFoodBox.Api.Entities.FoodItem", "FoodItem")
+                        .WithMany()
+                        .HasForeignKey("FoodItemId");
+
+                    b.Navigation("Box");
+
+                    b.Navigation("FoodItem");
+                });
+
             modelBuilder.Entity("SmartFoodBox.Api.Entities.FoodBox", b =>
                 {
                     b.HasOne("SmartFoodBox.Api.Entities.User", "User")
@@ -511,6 +602,23 @@ namespace SmartFoodBox.Api.Migrations
                     b.Navigation("Box");
 
                     b.Navigation("Category");
+                });
+
+            modelBuilder.Entity("SmartFoodBox.Api.Entities.FoodWasteLog", b =>
+                {
+                    b.HasOne("SmartFoodBox.Api.Entities.FoodBox", "Box")
+                        .WithMany()
+                        .HasForeignKey("BoxId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SmartFoodBox.Api.Entities.FoodItem", "FoodItem")
+                        .WithMany()
+                        .HasForeignKey("FoodItemId");
+
+                    b.Navigation("Box");
+
+                    b.Navigation("FoodItem");
                 });
 
             modelBuilder.Entity("SmartFoodBox.Api.Entities.Notification", b =>

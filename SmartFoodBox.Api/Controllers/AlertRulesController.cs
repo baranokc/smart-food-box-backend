@@ -1,0 +1,147 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using SmartFoodBox.Api.Data;
+using SmartFoodBox.Api.DTOs;
+using SmartFoodBox.Api.Entities;
+
+namespace SmartFoodBox.Api.Controllers;
+
+[ApiController]
+[Route("api")]
+public class AlertRulesController : ControllerBase
+{
+    private static readonly string[] ValidOperators = [">", "<", ">=", "<="];
+    private readonly AppDbContext _db;
+
+    public AlertRulesController(AppDbContext db)
+    {
+        _db = db;
+    }
+
+    [HttpGet("boxes/{deviceCode}/alert-rules")]
+    public async Task<IActionResult> GetRules(string deviceCode, CancellationToken ct)
+    {
+        var box = await _db.FoodBoxes
+            .AsNoTracking()
+            .FirstOrDefaultAsync(b => b.DeviceCode == deviceCode, ct);
+
+        if (box is null) return NotFound(new { error = $"Box '{deviceCode}' not found." });
+
+        var rules = await _db.AlertRules
+            .AsNoTracking()
+            .Where(r => r.BoxId == box.Id)
+            .OrderByDescending(r => r.CreatedAt)
+            .Select(r => new
+            {
+                r.Id,
+                SensorType = r.Sensor != null ? r.Sensor.SensorType : null,
+                Unit = r.Sensor != null ? r.Sensor.Unit : null,
+                r.RuleType,
+                r.ThresholdValue,
+                r.ComparisonOperator,
+                r.IsEnabled,
+                r.CreatedAt
+            })
+            .ToListAsync(ct);
+
+        return Ok(rules);
+    }
+
+    [HttpPost("boxes/{deviceCode}/alert-rules")]
+    public async Task<IActionResult> CreateRule(
+        string deviceCode,
+        [FromBody] CreateAlertRuleDto dto,
+        CancellationToken ct)
+    {
+        if (!ValidOperators.Contains(dto.ComparisonOperator))
+            return BadRequest(new { error = "ComparisonOperator must be one of: >, <, >=, <=" });
+
+        var box = await _db.FoodBoxes
+            .Include(b => b.Sensors)
+            .FirstOrDefaultAsync(b => b.DeviceCode == deviceCode, ct);
+
+        if (box is null) return NotFound(new { error = $"Box '{deviceCode}' not found." });
+
+        var sensor = box.Sensors.FirstOrDefault(s =>
+            s.SensorType.Equals(dto.SensorType, StringComparison.OrdinalIgnoreCase));
+
+        if (sensor is null)
+            return BadRequest(new { error = $"Sensor type '{dto.SensorType}' not found on box '{deviceCode}'." });
+
+        var rule = new AlertRule
+        {
+            Id = Guid.NewGuid(),
+            BoxId = box.Id,
+            SensorId = sensor.Id,
+            RuleType = dto.RuleType,
+            ThresholdValue = dto.ThresholdValue,
+            ComparisonOperator = dto.ComparisonOperator,
+            IsEnabled = true,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        _db.AlertRules.Add(rule);
+        await _db.SaveChangesAsync(ct);
+
+        return CreatedAtAction(
+            nameof(GetRules),
+            new { deviceCode },
+            new
+            {
+                rule.Id,
+                sensor.SensorType,
+                sensor.Unit,
+                rule.RuleType,
+                rule.ThresholdValue,
+                rule.ComparisonOperator,
+                rule.IsEnabled,
+                rule.CreatedAt
+            });
+    }
+
+    [HttpPatch("alert-rules/{id:guid}")]
+    public async Task<IActionResult> UpdateRule(
+        Guid id,
+        [FromBody] UpdateAlertRuleDto dto,
+        CancellationToken ct)
+    {
+        var rule = await _db.AlertRules.FindAsync([id], ct);
+        if (rule is null) return NotFound();
+
+        if (dto.ComparisonOperator is not null)
+        {
+            if (!ValidOperators.Contains(dto.ComparisonOperator))
+                return BadRequest(new { error = "ComparisonOperator must be one of: >, <, >=, <=" });
+            rule.ComparisonOperator = dto.ComparisonOperator;
+        }
+
+        if (dto.ThresholdValue.HasValue)
+            rule.ThresholdValue = dto.ThresholdValue.Value;
+
+        if (dto.IsEnabled.HasValue)
+            rule.IsEnabled = dto.IsEnabled.Value;
+
+        await _db.SaveChangesAsync(ct);
+
+        return Ok(new
+        {
+            rule.Id,
+            rule.RuleType,
+            rule.ThresholdValue,
+            rule.ComparisonOperator,
+            rule.IsEnabled
+        });
+    }
+
+    [HttpDelete("alert-rules/{id:guid}")]
+    public async Task<IActionResult> DeleteRule(Guid id, CancellationToken ct)
+    {
+        var rule = await _db.AlertRules.FindAsync([id], ct);
+        if (rule is null) return NotFound();
+
+        _db.AlertRules.Remove(rule);
+        await _db.SaveChangesAsync(ct);
+
+        return NoContent();
+    }
+}

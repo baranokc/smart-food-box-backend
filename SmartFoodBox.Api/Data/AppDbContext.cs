@@ -16,6 +16,8 @@ public class AppDbContext : DbContext
     public DbSet<AlertRule> AlertRules => Set<AlertRule>();
     public DbSet<Alert> Alerts => Set<Alert>();
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<ConsumptionHistory> ConsumptionHistories => Set<ConsumptionHistory>();
+    public DbSet<FoodWasteLog> FoodWasteLogs => Set<FoodWasteLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
