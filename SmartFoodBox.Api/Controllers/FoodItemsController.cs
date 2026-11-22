@@ -32,7 +32,17 @@ public class FoodItemsController : ControllerBase
     [HttpGet("boxes/{deviceCode}/items")]
     public async Task<IActionResult> GetBoxItems(string deviceCode, CancellationToken ct)
     {
-        var items = await _db.FoodItems
+        var latestTemp = await _db.SensorReadings
+            .AsNoTracking()
+            .Where(r => r.Sensor!.Box!.DeviceCode == deviceCode && r.Sensor.SensorType == "Temperature")
+            .OrderByDescending(r => r.RecordedAt)
+            .Select(r => new { r.Status })
+            .FirstOrDefaultAsync(ct);
+
+        bool hasTempRisk = latestTemp?.Status is "Warning" or "Critical";
+        var today = DateTime.UtcNow.Date;
+
+        var rawItems = await _db.FoodItems
             .AsNoTracking()
             .Where(i => i.Box!.DeviceCode == deviceCode)
             .OrderBy(i => i.ExpectedExpirationAt)
@@ -50,6 +60,32 @@ public class FoodItemsController : ControllerBase
             })
             .ToListAsync(ct);
 
+        var items = rawItems.Select(i =>
+        {
+            int remainingDays = (i.ExpectedExpirationAt.Date - today).Days;
+
+            string freshnessStatus = (i.Status == "Spoiled" || remainingDays <= 0)
+                ? "Spoiled"
+                : (remainingDays <= 2 || hasTempRisk)
+                    ? "Risk"
+                    : "Fresh";
+
+            return new
+            {
+                i.Id,
+                i.Name,
+                i.Category,
+                i.Quantity,
+                i.QuantityUnit,
+                i.StoredAt,
+                i.ExpectedExpirationAt,
+                i.Status,
+                FreshnessStatus = freshnessStatus,
+                EstimatedRemainingDays = remainingDays,
+                i.Notes
+            };
+        });
+
         return Ok(items);
     }
 
@@ -62,6 +98,10 @@ public class FoodItemsController : ControllerBase
         var box = await _db.FoodBoxes.FirstOrDefaultAsync(b => b.DeviceCode == deviceCode, ct);
         if (box is null) return NotFound(new { error = $"Box '{deviceCode}' not found." });
 
+        var expirationUtc = DateTime.SpecifyKind(dto.ExpectedExpirationAt, DateTimeKind.Utc);
+        int remainingDays = (expirationUtc.Date - DateTime.UtcNow.Date).Days;
+        string freshnessStatus = remainingDays <= 0 ? "Spoiled" : remainingDays <= 2 ? "Risk" : "Fresh";
+
         var item = new FoodItem
         {
             Id = Guid.NewGuid(),
@@ -71,7 +111,7 @@ public class FoodItemsController : ControllerBase
             Quantity = dto.Quantity,
             QuantityUnit = dto.QuantityUnit,
             StoredAt = DateTime.UtcNow,
-            ExpectedExpirationAt = DateTime.SpecifyKind(dto.ExpectedExpirationAt, DateTimeKind.Utc),
+            ExpectedExpirationAt = expirationUtc,
             Status = "Fresh",
             Notes = dto.Notes
         };
@@ -79,7 +119,17 @@ public class FoodItemsController : ControllerBase
         _db.FoodItems.Add(item);
         await _db.SaveChangesAsync(ct);
 
-        return CreatedAtAction(nameof(GetBoxItems), new { deviceCode }, new { item.Id, item.Name, item.Status });
+        return CreatedAtAction(
+            nameof(GetBoxItems),
+            new { deviceCode },
+            new
+            {
+                item.Id,
+                item.Name,
+                item.Status,
+                FreshnessStatus = freshnessStatus,
+                EstimatedRemainingDays = remainingDays
+            });
     }
 
     [HttpPatch("items/{id:guid}/status")]
