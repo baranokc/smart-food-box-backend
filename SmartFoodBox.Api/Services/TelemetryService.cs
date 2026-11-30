@@ -8,106 +8,213 @@ namespace SmartFoodBox.Api.Services;
 public class TelemetryService
 {
     private readonly AppDbContext _db;
-    private readonly ILogger<TelemetryService> _logger;
 
-    public TelemetryService(AppDbContext db, ILogger<TelemetryService> logger)
+    public TelemetryService(AppDbContext db)
     {
         _db = db;
-        _logger = logger;
     }
 
-    public async Task ProcessTelemetryAsync(string deviceCode, TelemetryPayloadDto payload, CancellationToken ct = default)
+    public async Task ProcessTelemetryAsync(string deviceCode, TelemetryPayloadDto dto, CancellationToken ct = default)
     {
         var box = await _db.FoodBoxes
             .Include(b => b.Sensors)
-            .Include(b => b.AlertRules)
+            .Include(b => b.AlertRules.Where(r => r.IsEnabled))
+            .Include(b => b.FoodItems.Where(i => i.Status == "Fresh" || i.Status == "Risk"))
+                .ThenInclude(i => i.Category)
             .FirstOrDefaultAsync(b => b.DeviceCode == deviceCode && b.IsActive, ct);
 
-        if (box is null)
-        {
-            _logger.LogWarning("Telemetry ignored: unknown or inactive device code '{DeviceCode}'.", deviceCode);
-            return;
-        }
+        if (box is null) return;
 
         var now = DateTime.UtcNow;
-        box.ConnectionStatus = "Online";
+        var deltaHours = box.LastSeenAt.HasValue
+            ? Math.Clamp((now - box.LastSeenAt.Value).TotalHours, 0, 24)
+            : 0;
+
         box.LastSeenAt = now;
-        if (payload.BatteryLevel.HasValue)
+        box.ConnectionStatus = "Online";
+        if (dto.BatteryLevel.HasValue)
+            box.BatteryLevel = dto.BatteryLevel.Value;
+
+        // 1. Temperature sensor reading and custom alert rules
+        if (dto.Temperature.HasValue)
         {
-            box.BatteryLevel = Math.Clamp(payload.BatteryLevel.Value, 0, 100);
-        }
-
-        var measurements = new Dictionary<string, double?>
-        {
-            ["Temperature"] = payload.Temperature,
-            ["Humidity"] = payload.Humidity,
-            ["Weight"] = payload.Weight
-        };
-
-        foreach (var (sensorType, value) in measurements)
-        {
-            if (!value.HasValue) continue;
-
-            var sensor = box.Sensors.FirstOrDefault(s =>
-                s.IsActive && s.SensorType.Equals(sensorType, StringComparison.OrdinalIgnoreCase));
-
-            if (sensor is null) continue;
-
-            var breachedRule = box.AlertRules
-                .Where(r => r.IsEnabled && r.SensorId == sensor.Id)
-                .FirstOrDefault(r => EvaluateRule(value.Value, r.ComparisonOperator, r.ThresholdValue));
-
-            var reading = new SensorReading
+            var tempSensor = box.Sensors.FirstOrDefault(s => s.SensorType == "Temperature");
+            if (tempSensor is not null)
             {
-                SensorId = sensor.Id,
-                Value = value.Value,
-                RecordedAt = now,
-                Status = breachedRule is not null ? "Critical" : "Normal"
-            };
-            _db.SensorReadings.Add(reading);
+                var status = dto.Temperature.Value > 8.0 ? "Critical"
+                           : dto.Temperature.Value > 4.5 ? "Warning" : "Normal";
 
-            if (breachedRule is not null)
-            {
-                var alertMessage = $"{box.Name} ({box.DeviceCode}): {sensor.SensorType} reading {value.Value}{sensor.Unit} breached rule ({breachedRule.ComparisonOperator} {breachedRule.ThresholdValue}{sensor.Unit}).";
-
-                var alert = new Alert
+                _db.SensorReadings.Add(new SensorReading
                 {
-                    BoxId = box.Id,
-                    SensorId = sensor.Id,
-                    AlertRuleId = breachedRule.Id,
-                    Message = alertMessage,
-                    Severity = "High",
-                    IsRead = false,
-                    CreatedAt = now
-                };
-                _db.Alerts.Add(alert);
-                await _db.SaveChangesAsync(ct);
-
-                _db.Notifications.Add(new Notification
-                {
-                    Id = Guid.NewGuid(),
-                    UserId = box.UserId,
-                    AlertId = alert.Id,
-                    Title = $"Alert: {breachedRule.RuleType}",
-                    Message = alertMessage,
-                    Type = "Alert",
-                    CreatedAt = now
+                    SensorId = tempSensor.Id,
+                    Value = dto.Temperature.Value,
+                    RecordedAt = now,
+                    Status = status
                 });
 
-                _logger.LogWarning("Alert triggered for {DeviceCode}: {Message}", deviceCode, alertMessage);
+                await EvaluateCustomRulesAsync(box, tempSensor.Id, dto.Temperature.Value, now, ct);
             }
+        }
+
+        // 2. Humidity sensor reading and custom alert rules
+        if (dto.Humidity.HasValue)
+        {
+            var humSensor = box.Sensors.FirstOrDefault(s => s.SensorType == "Humidity");
+            if (humSensor is not null)
+            {
+                var status = dto.Humidity.Value > 92.0 || dto.Humidity.Value < 50.0 ? "Warning" : "Normal";
+
+                _db.SensorReadings.Add(new SensorReading
+                {
+                    SensorId = humSensor.Id,
+                    Value = dto.Humidity.Value,
+                    RecordedAt = now,
+                    Status = status
+                });
+
+                await EvaluateCustomRulesAsync(box, humSensor.Id, dto.Humidity.Value, now, ct);
+            }
+        }
+
+        // 3. Biological spoilage and remaining shelf-life calculation for active items
+        if (dto.Temperature.HasValue || dto.Humidity.HasValue)
+        {
+            await EvaluateFoodSpoilageAsync(box, dto.Temperature, dto.Humidity, deltaHours, now, ct);
         }
 
         await _db.SaveChangesAsync(ct);
     }
 
-    private static bool EvaluateRule(double actualValue, string op, double threshold) => op switch
+    private async Task EvaluateCustomRulesAsync(FoodBox box, Guid sensorId, double value, DateTime now, CancellationToken ct)
     {
-        ">" => actualValue > threshold,
-        ">=" => actualValue >= threshold,
-        "<" => actualValue < threshold,
-        "<=" => actualValue <= threshold,
-        "==" => Math.Abs(actualValue - threshold) < 0.0001,
-        _ => false
-    };
+        var rules = box.AlertRules.Where(r => r.SensorId == sensorId || r.SensorId == null);
+
+        foreach (var rule in rules)
+        {
+            bool triggered = rule.ComparisonOperator switch
+            {
+                ">" => value > rule.ThresholdValue,
+                ">=" => value >= rule.ThresholdValue,
+                "<" => value < rule.ThresholdValue,
+                "<=" => value <= rule.ThresholdValue,
+                _ => false
+            };
+
+            if (!triggered) continue;
+
+            // Avoid duplicate unread alerts for the same rule within 15 minutes
+            var recentExists = await _db.Alerts.AnyAsync(a =>
+                a.BoxId == box.Id &&
+                a.AlertRuleId == rule.Id &&
+                !a.IsRead &&
+                a.CreatedAt > now.AddMinutes(-15), ct);
+
+            if (recentExists) continue;
+
+            var alert = new Alert
+            {
+                BoxId = box.Id,
+                SensorId = sensorId,
+                AlertRuleId = rule.Id,
+                Severity = "High",
+                Message = $"Rule '{rule.RuleType}' triggered on {box.Name}: reading {value:F1} {rule.ComparisonOperator} {rule.ThresholdValue:F1}",
+                CreatedAt = now
+            };
+
+            _db.Alerts.Add(alert);
+            _db.Notifications.Add(new Notification
+            {
+                UserId = box.UserId,
+                Alert = alert,
+                Title = "Box Threshold Alert",
+                Message = alert.Message,
+                Type = "Alert",
+                CreatedAt = now
+            });
+        }
+    }
+
+    private async Task EvaluateFoodSpoilageAsync(FoodBox box, double? temp, double? rh, double deltaHours, DateTime now, CancellationToken ct)
+    {
+        foreach (var item in box.FoodItems)
+        {
+            if (item.Category is null) continue;
+            var cat = item.Category;
+
+            bool outsideSafeTemp = temp.HasValue && (temp.Value < cat.MinSafeTemp || temp.Value > cat.MaxSafeTemp);
+            bool outsideSafeRh = rh.HasValue && (rh.Value < cat.MinSafeRh || rh.Value > cat.MaxSafeRh);
+
+            // Apply cumulative shelf-life loss when outside safe storage ranges
+            if ((outsideSafeTemp || outsideSafeRh) && deltaHours > 0)
+            {
+                var multiplier = cat.HourlyLossMultiplier;
+                // Spoilage accelerates sharply for dry grains/seeds when RH > 65%
+                if (cat.Name.Contains("Dry") && rh.HasValue && rh.Value > 65.0)
+                    multiplier *= 2.0;
+
+                item.AccumulatedShelfLifeLossHours += deltaHours * multiplier;
+            }
+
+            // Critical alarm trigger evaluation
+            bool tempAlarm = temp.HasValue && temp.Value > cat.TempAlarmTrigger;
+            bool rhAlarm = rh.HasValue && (rh.Value > cat.HighRhAlarmTrigger || (cat.LowRhAlarmTrigger.HasValue && rh.Value < cat.LowRhAlarmTrigger.Value));
+
+            if (tempAlarm || rhAlarm)
+            {
+                item.AlarmExposureHours += deltaHours;
+
+                if (item.AlarmExposureHours >= cat.SpoilageBufferHours && item.Status != "Spoiled")
+                {
+                    item.Status = "Spoiled";
+                    await CreateBioAlertAsync(box, $"CRITICAL: '{item.Name}' ({cat.Name}) exceeded safe tolerance for {cat.SpoilageBufferHours}h and is now marked Spoiled.", "High", now, ct);
+                }
+                else if (item.Status == "Fresh")
+                {
+                    item.Status = "Risk";
+                    await CreateBioAlertAsync(box, $"RISK: '{item.Name}' ({cat.Name}) is exposed to unsafe storage conditions (Temp: {temp:F1}°C, RH: {rh:F0}%).", "Medium", now, ct);
+                }
+            }
+
+            // Total remaining shelf-life evaluation
+            var totalShelfHours = (item.ExpectedExpirationAt - item.StoredAt).TotalHours;
+            var elapsedHours = (now - item.StoredAt).TotalHours;
+            var remainingHours = totalShelfHours - elapsedHours - item.AccumulatedShelfLifeLossHours;
+
+            if (remainingHours <= 0 && item.Status != "Spoiled")
+            {
+                item.Status = "Spoiled";
+            }
+            else if (remainingHours <= 24 && item.Status == "Fresh")
+            {
+                item.Status = "Risk";
+            }
+        }
+    }
+
+    private async Task CreateBioAlertAsync(FoodBox box, string message, string severity, DateTime now, CancellationToken ct)
+    {
+        var duplicate = await _db.Alerts.AnyAsync(a =>
+            a.BoxId == box.Id && a.Message == message && a.CreatedAt > now.AddHours(-1), ct);
+
+        if (duplicate) return;
+
+        var alert = new Alert
+        {
+            BoxId = box.Id,
+            Severity = severity,
+            Message = message,
+            CreatedAt = now
+        };
+
+        _db.Alerts.Add(alert);
+        _db.Notifications.Add(new Notification
+        {
+            UserId = box.UserId,
+            Alert = alert,
+            Title = "Food Freshness Warning",
+            Message = message,
+            Type = "Alert",
+            CreatedAt = now
+        });
+    }
 }

@@ -227,16 +227,46 @@ namespace SmartFoodBox.Api.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<int>("DefaultShelfLifeDays")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<double>("HighRhAlarmTrigger")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("HourlyLossMultiplier")
+                        .HasColumnType("double precision");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
+
+                    b.Property<double?>("LowRhAlarmTrigger")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("MaxSafeRh")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("MaxSafeTemp")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("MinSafeRh")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("MinSafeTemp")
+                        .HasColumnType("double precision");
 
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<int>("SpoilageBufferHours")
+                        .HasColumnType("integer");
+
+                    b.Property<double>("TempAlarmTrigger")
+                        .HasColumnType("double precision");
 
                     b.HasKey("Id");
 
@@ -246,9 +276,83 @@ namespace SmartFoodBox.Api.Migrations
                         new
                         {
                             Id = new Guid("55555555-5555-5555-5555-555555555551"),
-                            Description = "Perishable items requiring cold chain storage",
+                            DefaultShelfLifeDays = 7,
+                            Description = "Target: Pseudomonas fluorescens (Cold-active LipA lipase)",
+                            HighRhAlarmTrigger = 88.0,
+                            HourlyLossMultiplier = 3.0,
                             IsActive = true,
-                            Name = "Dairy & Breakfast"
+                            MaxSafeRh = 85.0,
+                            MaxSafeTemp = 4.0,
+                            MinSafeRh = 80.0,
+                            MinSafeTemp = 1.0,
+                            Name = "Dairy Products",
+                            SpoilageBufferHours = 8,
+                            TempAlarmTrigger = 4.5
+                        },
+                        new
+                        {
+                            Id = new Guid("55555555-5555-5555-5555-555555555552"),
+                            DefaultShelfLifeDays = 4,
+                            Description = "Target: Pseudomonas fluorescens (AprX protease / LipA lipase)",
+                            HighRhAlarmTrigger = 92.0,
+                            HourlyLossMultiplier = 3.5,
+                            IsActive = true,
+                            MaxSafeRh = 90.0,
+                            MaxSafeTemp = 2.0,
+                            MinSafeRh = 85.0,
+                            MinSafeTemp = 0.0,
+                            Name = "Meat, Poultry & Fish",
+                            SpoilageBufferHours = 6,
+                            TempAlarmTrigger = 4.0
+                        },
+                        new
+                        {
+                            Id = new Guid("55555555-5555-5555-5555-555555555553"),
+                            DefaultShelfLifeDays = 7,
+                            Description = "Target: Pectobacterium carotovorum / Botrytis",
+                            HighRhAlarmTrigger = 95.0,
+                            HourlyLossMultiplier = 2.5,
+                            IsActive = true,
+                            LowRhAlarmTrigger = 83.0,
+                            MaxSafeRh = 95.0,
+                            MaxSafeTemp = 6.0,
+                            MinSafeRh = 85.0,
+                            MinSafeTemp = 2.0,
+                            Name = "Fresh Fruits & Vegetables",
+                            SpoilageBufferHours = 12,
+                            TempAlarmTrigger = 7.0
+                        },
+                        new
+                        {
+                            Id = new Guid("55555555-5555-5555-5555-555555555554"),
+                            DefaultShelfLifeDays = 180,
+                            Description = "Target: Aspergillus flavus / Penicillium (Spore germination)",
+                            HighRhAlarmTrigger = 65.0,
+                            HourlyLossMultiplier = 2.0,
+                            IsActive = true,
+                            MaxSafeRh = 65.0,
+                            MaxSafeTemp = 15.0,
+                            MinSafeRh = 50.0,
+                            MinSafeTemp = 0.0,
+                            Name = "Grains, Rice & Seeds (Dry)",
+                            SpoilageBufferHours = 48,
+                            TempAlarmTrigger = 20.0
+                        },
+                        new
+                        {
+                            Id = new Guid("55555555-5555-5555-5555-555555555555"),
+                            DefaultShelfLifeDays = 3,
+                            Description = "Target: Bacillus cereus / Staphylococcus aureus",
+                            HighRhAlarmTrigger = 92.0,
+                            HourlyLossMultiplier = 3.5,
+                            IsActive = true,
+                            MaxSafeRh = 90.0,
+                            MaxSafeTemp = 4.0,
+                            MinSafeRh = 80.0,
+                            MinSafeTemp = 0.0,
+                            Name = "Cooked Leftovers",
+                            SpoilageBufferHours = 4,
+                            TempAlarmTrigger = 5.0
                         });
                 });
 
@@ -257,6 +361,12 @@ namespace SmartFoodBox.Api.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<double>("AccumulatedShelfLifeLossHours")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("AlarmExposureHours")
+                        .HasColumnType("double precision");
 
                     b.Property<Guid>("BoxId")
                         .HasColumnType("uuid");

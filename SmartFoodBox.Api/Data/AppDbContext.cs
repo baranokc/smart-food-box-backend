@@ -44,7 +44,6 @@ public class AppDbContext : DbContext
         var tempSensorId = Guid.Parse("33333333-3333-3333-3333-333333333331");
         var humSensorId = Guid.Parse("33333333-3333-3333-3333-333333333332");
         var ruleId = Guid.Parse("44444444-4444-4444-4444-444444444441");
-        var categoryId = Guid.Parse("55555555-5555-5555-5555-555555555551");
 
         modelBuilder.Entity<User>().HasData(new User
         {
@@ -84,11 +83,92 @@ public class AppDbContext : DbContext
             CreatedAt = seedDate
         });
 
-        modelBuilder.Entity<FoodCategory>().HasData(new FoodCategory
-        {
-            Id = categoryId,
-            Name = "Dairy & Breakfast",
-            Description = "Perishable items requiring cold chain storage"
-        });
+        modelBuilder.Entity<FoodCategory>().HasData(
+            new FoodCategory
+            {
+                Id = Guid.Parse("55555555-5555-5555-5555-555555555551"),
+                Name = "Dairy Products",
+                Description = "Target: Pseudomonas fluorescens (Cold-active LipA lipase)",
+                IsActive = true,
+                MinSafeTemp = 1.0,
+                MaxSafeTemp = 4.0,
+                TempAlarmTrigger = 4.5,
+                MinSafeRh = 80.0,
+                MaxSafeRh = 85.0,
+                LowRhAlarmTrigger = null,
+                HighRhAlarmTrigger = 88.0,
+                DefaultShelfLifeDays = 7,
+                SpoilageBufferHours = 8,
+                HourlyLossMultiplier = 3.0
+            },
+            new FoodCategory
+            {
+                Id = Guid.Parse("55555555-5555-5555-5555-555555555552"),
+                Name = "Meat, Poultry & Fish",
+                Description = "Target: Pseudomonas fluorescens (AprX protease / LipA lipase)",
+                IsActive = true,
+                MinSafeTemp = 0.0,
+                MaxSafeTemp = 2.0,
+                TempAlarmTrigger = 4.0,
+                MinSafeRh = 85.0,
+                MaxSafeRh = 90.0,
+                LowRhAlarmTrigger = null,
+                HighRhAlarmTrigger = 92.0,
+                DefaultShelfLifeDays = 4,
+                SpoilageBufferHours = 6,
+                HourlyLossMultiplier = 3.5
+            },
+            new FoodCategory
+            {
+                Id = Guid.Parse("55555555-5555-5555-5555-555555555553"),
+                Name = "Fresh Fruits & Vegetables",
+                Description = "Target: Pectobacterium carotovorum / Botrytis",
+                IsActive = true,
+                MinSafeTemp = 2.0,
+                MaxSafeTemp = 6.0,
+                TempAlarmTrigger = 7.0,
+                MinSafeRh = 85.0,
+                MaxSafeRh = 95.0,
+                LowRhAlarmTrigger = 83.0,
+                HighRhAlarmTrigger = 95.0,
+                DefaultShelfLifeDays = 7,
+                SpoilageBufferHours = 12,
+                HourlyLossMultiplier = 2.5
+            },
+            new FoodCategory
+            {
+                Id = Guid.Parse("55555555-5555-5555-5555-555555555554"),
+                Name = "Grains, Rice & Seeds (Dry)",
+                Description = "Target: Aspergillus flavus / Penicillium (Spore germination)",
+                IsActive = true,
+                MinSafeTemp = 0.0,
+                MaxSafeTemp = 15.0,
+                TempAlarmTrigger = 20.0,
+                MinSafeRh = 50.0,
+                MaxSafeRh = 65.0,
+                LowRhAlarmTrigger = null,
+                HighRhAlarmTrigger = 65.0,
+                DefaultShelfLifeDays = 180,
+                SpoilageBufferHours = 48,
+                HourlyLossMultiplier = 2.0
+            },
+            new FoodCategory
+            {
+                Id = Guid.Parse("55555555-5555-5555-5555-555555555555"),
+                Name = "Cooked Leftovers",
+                Description = "Target: Bacillus cereus / Staphylococcus aureus",
+                IsActive = true,
+                MinSafeTemp = 0.0,
+                MaxSafeTemp = 4.0,
+                TempAlarmTrigger = 5.0,
+                MinSafeRh = 80.0,
+                MaxSafeRh = 90.0,
+                LowRhAlarmTrigger = null,
+                HighRhAlarmTrigger = 92.0,
+                DefaultShelfLifeDays = 3,
+                SpoilageBufferHours = 4,
+                HourlyLossMultiplier = 3.5
+            }
+        );
     }
 }
