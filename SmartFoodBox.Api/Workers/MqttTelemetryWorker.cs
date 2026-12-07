@@ -31,15 +31,29 @@ public class MqttTelemetryWorker : BackgroundService
         var brokerHost = _config["MqttSettings:BrokerHost"] ?? "localhost";
         var brokerPort = _config.GetValue<int>("MqttSettings:BrokerPort", 1883);
         var topic = _config["MqttSettings:Topic"] ?? "smartbox/+/telemetry";
+        var username = _config["MqttSettings:Username"];
+        var password = _config["MqttSettings:Password"];
+        var useTls = _config.GetValue<bool>("MqttSettings:UseTls", false);
 
         var factory = new MqttClientFactory();
         using var mqttClient = factory.CreateMqttClient();
 
-        var clientOptions = new MqttClientOptionsBuilder()
+        var optionsBuilder = new MqttClientOptionsBuilder()
             .WithTcpServer(brokerHost, brokerPort)
             .WithClientId($"smartfoodbox-api-{Guid.NewGuid():N}")
-            .WithCleanSession()
-            .Build();
+            .WithCleanSession();
+
+        if (!string.IsNullOrWhiteSpace(username))
+        {
+            optionsBuilder.WithCredentials(username, password);
+        }
+
+        if (useTls)
+        {
+            optionsBuilder.WithTlsOptions(o => o.UseTls());
+        }
+
+        var clientOptions = optionsBuilder.Build();
 
         mqttClient.ApplicationMessageReceivedAsync += async e =>
         {
@@ -77,7 +91,7 @@ public class MqttTelemetryWorker : BackgroundService
                         .Build();
 
                     await mqttClient.SubscribeAsync(subscribeOptions, stoppingToken);
-                    _logger.LogInformation("Connected to MQTT broker at {Host}:{Port} and subscribed to '{Topic}'.", brokerHost, brokerPort, topic);
+                    _logger.LogInformation("Connected to MQTT broker at {Host}:{Port} (TLS: {UseTls}) and subscribed to '{Topic}'.", brokerHost, brokerPort, useTls, topic);
                 }
             }
             catch (Exception ex)
