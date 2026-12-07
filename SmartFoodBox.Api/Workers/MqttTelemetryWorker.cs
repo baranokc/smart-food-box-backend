@@ -59,7 +59,7 @@ public class MqttTelemetryWorker : BackgroundService
         {
             try
             {
-                // Expected topic format: smartbox/{deviceCode}/telemetry
+                //smartbox/{deviceCode}/telemetry
                 var segments = e.ApplicationMessage.Topic.Split('/', StringSplitOptions.RemoveEmptyEntries);
                 if (segments.Length < 3) return;
 
