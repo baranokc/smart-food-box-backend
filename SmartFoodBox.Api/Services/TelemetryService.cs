@@ -7,6 +7,9 @@ namespace SmartFoodBox.Api.Services;
 
 public class TelemetryService
 {
+    // How long the lid may stay open before a "lid left open" alert is raised
+    public static readonly TimeSpan LidOpenAlertThreshold = TimeSpan.FromMinutes(5);
+
     private readonly AppDbContext _db;
 
     public TelemetryService(AppDbContext db)
@@ -38,51 +41,111 @@ public class TelemetryService
         // 1. Temperature sensor reading and custom alert rules
         if (dto.Temperature.HasValue)
         {
-            var tempSensor = box.Sensors.FirstOrDefault(s => s.SensorType == "Temperature");
-            if (tempSensor is not null)
-            {
-                var status = dto.Temperature.Value > 8.0 ? "Critical"
-                           : dto.Temperature.Value > 4.5 ? "Warning" : "Normal";
+            var tempSensor = BoxProvisioning.GetOrAddSensor(_db, box, SensorTypes.Temperature, now);
+            var status = dto.Temperature.Value > 8.0 ? "Critical"
+                       : dto.Temperature.Value > 4.5 ? "Warning" : "Normal";
 
-                _db.SensorReadings.Add(new SensorReading
-                {
-                    SensorId = tempSensor.Id,
-                    Value = dto.Temperature.Value,
-                    RecordedAt = now,
-                    Status = status
-                });
-
-                await EvaluateCustomRulesAsync(box, tempSensor.Id, dto.Temperature.Value, now, ct);
-            }
+            AddReading(tempSensor, dto.Temperature.Value, status, now);
+            await EvaluateCustomRulesAsync(box, tempSensor.Id, dto.Temperature.Value, now, ct);
         }
 
         // 2. Humidity sensor reading and custom alert rules
         if (dto.Humidity.HasValue)
         {
-            var humSensor = box.Sensors.FirstOrDefault(s => s.SensorType == "Humidity");
-            if (humSensor is not null)
-            {
-                var status = dto.Humidity.Value > 92.0 || dto.Humidity.Value < 50.0 ? "Warning" : "Normal";
+            var humSensor = BoxProvisioning.GetOrAddSensor(_db, box, SensorTypes.Humidity, now);
+            var status = dto.Humidity.Value > 92.0 || dto.Humidity.Value < 50.0 ? "Warning" : "Normal";
 
-                _db.SensorReadings.Add(new SensorReading
-                {
-                    SensorId = humSensor.Id,
-                    Value = dto.Humidity.Value,
-                    RecordedAt = now,
-                    Status = status
-                });
-
-                await EvaluateCustomRulesAsync(box, humSensor.Id, dto.Humidity.Value, now, ct);
-            }
+            AddReading(humSensor, dto.Humidity.Value, status, now);
+            await EvaluateCustomRulesAsync(box, humSensor.Id, dto.Humidity.Value, now, ct);
         }
 
-        // 3. Biological spoilage and remaining shelf-life calculation for active items
+        // 3. Weight (load cell, grams) reading and custom alert rules, e.g. "Weight < 100" for low stock
+        if (dto.Weight.HasValue)
+        {
+            var weightSensor = BoxProvisioning.GetOrAddSensor(_db, box, SensorTypes.Weight, now);
+
+            AddReading(weightSensor, dto.Weight.Value, "Normal", now);
+            await EvaluateCustomRulesAsync(box, weightSensor.Id, dto.Weight.Value, now, ct);
+        }
+
+        // 4. Lid state (1 = open, 0 = closed) and lid-left-open alert
+        if (dto.LidOpen.HasValue)
+        {
+            await ProcessLidStateAsync(box, dto.LidOpen.Value, now, ct);
+        }
+
+        // 5. Biological spoilage and remaining shelf-life calculation for active items
         if (dto.Temperature.HasValue || dto.Humidity.HasValue)
         {
             await EvaluateFoodSpoilageAsync(box, dto.Temperature, dto.Humidity, deltaHours, now, ct);
         }
 
         await _db.SaveChangesAsync(ct);
+    }
+
+    private void AddReading(Sensor sensor, double value, string status, DateTime now)
+    {
+        _db.SensorReadings.Add(new SensorReading
+        {
+            SensorId = sensor.Id,
+            Value = value,
+            RecordedAt = now,
+            Status = status
+        });
+    }
+
+    private async Task ProcessLidStateAsync(FoodBox box, bool isOpen, DateTime now, CancellationToken ct)
+    {
+        var lidSensor = BoxProvisioning.GetOrAddSensor(_db, box, SensorTypes.Lid, now);
+
+        if (isOpen)
+        {
+            // Keep the original opening time while the lid stays open
+            if (!box.IsLidOpen || !box.LidOpenedAt.HasValue)
+                box.LidOpenedAt = now;
+        }
+        else
+        {
+            box.LidOpenedAt = null;
+        }
+
+        box.IsLidOpen = isOpen;
+
+        var openFor = isOpen ? now - box.LidOpenedAt!.Value : TimeSpan.Zero;
+        var leftOpen = openFor >= LidOpenAlertThreshold;
+
+        AddReading(lidSensor, isOpen ? 1 : 0, leftOpen ? "Warning" : "Normal", now);
+
+        if (!leftOpen) return;
+
+        // Raise at most one alert per opening
+        var openedAt = box.LidOpenedAt!.Value;
+        var alreadyAlerted = await _db.Alerts.AnyAsync(a =>
+            a.BoxId == box.Id &&
+            a.SensorId == lidSensor.Id &&
+            a.CreatedAt >= openedAt, ct);
+
+        if (alreadyAlerted) return;
+
+        var alert = new Alert
+        {
+            BoxId = box.Id,
+            SensorId = lidSensor.Id,
+            Severity = "Medium",
+            Message = $"The lid of {box.Name} has been open for {(int)openFor.TotalMinutes} minutes.",
+            CreatedAt = now
+        };
+
+        _db.Alerts.Add(alert);
+        _db.Notifications.Add(new Notification
+        {
+            UserId = box.UserId,
+            Alert = alert,
+            Title = "Lid Left Open",
+            Message = alert.Message,
+            Type = "Alert",
+            CreatedAt = now
+        });
     }
 
     private async Task EvaluateCustomRulesAsync(FoodBox box, Guid sensorId, double value, DateTime now, CancellationToken ct)

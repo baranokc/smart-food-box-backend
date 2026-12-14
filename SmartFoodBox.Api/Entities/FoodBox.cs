@@ -12,6 +12,8 @@ public class FoodBox
     public string ConnectionStatus { get; set; } = "Offline";
     public int BatteryLevel { get; set; } = 100;
     public DateTime? LastSeenAt { get; set; }
+    public bool IsLidOpen { get; set; }
+    public DateTime? LidOpenedAt { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public bool IsActive { get; set; } = true;
 
@@ -26,9 +28,9 @@ public class Sensor
 {
     public Guid Id { get; set; }
     public Guid BoxId { get; set; }
-    public string SensorType { get; set; } = string.Empty; // "Temperature", "Humidity", "Weight"
+    public string SensorType { get; set; } = string.Empty; // "Temperature", "Humidity", "Weight", "Lid"
     public string SerialNumber { get; set; } = string.Empty;
-    public string Unit { get; set; } = string.Empty; // "C", "%", "g"
+    public string Unit { get; set; } = string.Empty; // "°C", "%", "g", "open" (1 = open, 0 = closed)
     public bool IsActive { get; set; } = true;
     public DateTime? LastCalibrationAt { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using SmartFoodBox.Api.Data;
 using SmartFoodBox.Api.DTOs;
 using SmartFoodBox.Api.Entities;
+using SmartFoodBox.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 
 namespace SmartFoodBox.Api.Controllers;
@@ -64,11 +65,11 @@ public class AlertRulesController : ControllerBase
 
         if (box is null) return NotFound(new { error = $"Box '{deviceCode}' not found." });
 
-        var sensor = box.Sensors.FirstOrDefault(s =>
-            s.SensorType.Equals(dto.SensorType, StringComparison.OrdinalIgnoreCase));
+        if (string.IsNullOrWhiteSpace(dto.SensorType) || !SensorTypes.IsKnown(dto.SensorType))
+            return BadRequest(new { error = $"SensorType must be one of: {string.Join(", ", SensorTypes.All)}" });
 
-        if (sensor is null)
-            return BadRequest(new { error = $"Sensor type '{dto.SensorType}' not found on box '{deviceCode}'." });
+        // Boxes created before weight/lid support get the missing sensor on demand
+        var sensor = BoxProvisioning.GetOrAddSensor(_db, box, dto.SensorType, DateTime.UtcNow);
 
         var rule = new AlertRule
         {

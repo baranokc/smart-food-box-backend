@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SmartFoodBox.Api.Data;
 using SmartFoodBox.Api.Entities;
+using SmartFoodBox.Api.Services;
 
 namespace SmartFoodBox.Api.Controllers;
 
@@ -46,6 +47,8 @@ public class BoxesController : ControllerBase
                 b.ConnectionStatus,
                 b.BatteryLevel,
                 b.LastSeenAt,
+                b.IsLidOpen,
+                b.LidOpenedAt,
                 Sensors = b.Sensors.Select(s => new
                 {
                     s.Id,
@@ -91,14 +94,8 @@ public class BoxesController : ControllerBase
             CreatedAt = now
         };
 
-        var sensors = new[]
-        {
-            new Sensor { Id = Guid.NewGuid(), BoxId = boxId, SensorType = "Temperature", SerialNumber = $"TMP-{box.DeviceCode}", Unit = "°C", CreatedAt = now },
-            new Sensor { Id = Guid.NewGuid(), BoxId = boxId, SensorType = "Humidity", SerialNumber = $"HUM-{box.DeviceCode}", Unit = "%", CreatedAt = now }
-        };
-
         _db.FoodBoxes.Add(box);
-        _db.Sensors.AddRange(sensors);
+        BoxProvisioning.ProvisionNewBox(_db, box, now);
         await _db.SaveChangesAsync(ct);
 
         return CreatedAtAction(nameof(GetAllBoxes), new { box.Id, box.Name, box.DeviceCode });

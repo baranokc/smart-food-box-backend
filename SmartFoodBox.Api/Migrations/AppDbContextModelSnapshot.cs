@@ -177,7 +177,13 @@ namespace SmartFoodBox.Api.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsLidOpen")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime?>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("LidOpenedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("MacAddress")
@@ -214,6 +220,7 @@ namespace SmartFoodBox.Api.Migrations
                             DeviceCode = "box-01",
                             FirmwareVersion = "1.0.0",
                             IsActive = true,
+                            IsLidOpen = false,
                             MacAddress = "AA:BB:CC:DD:EE:01",
                             Name = "Main Kitchen Box",
                             SerialNumber = "SFB-2026-001",
