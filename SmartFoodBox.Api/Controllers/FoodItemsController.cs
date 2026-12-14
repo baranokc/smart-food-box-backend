@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SmartFoodBox.Api.Data;
+using SmartFoodBox.Api.Extensions;
 using SmartFoodBox.Api.DTOs;
 using SmartFoodBox.Api.Entities;
 using Microsoft.AspNetCore.Authorization;
@@ -34,6 +35,10 @@ public class FoodItemsController : ControllerBase
     [HttpGet("boxes/{deviceCode}/items")]
     public async Task<IActionResult> GetBoxItems(string deviceCode, CancellationToken ct)
     {
+        var userId = User.GetRequiredUserId();
+        if (!await _db.UserOwnsBoxAsync(userId, deviceCode, ct))
+            return NotFound(new { error = $"Box '{deviceCode}' not found." });
+
         var latestTemp = await _db.SensorReadings
             .AsNoTracking()
             .Where(r => r.Sensor!.Box!.DeviceCode == deviceCode && r.Sensor.SensorType == "Temperature")
@@ -97,7 +102,8 @@ public class FoodItemsController : ControllerBase
         [FromBody] CreateFoodItemDto dto,
         CancellationToken ct)
     {
-        var box = await _db.FoodBoxes.FirstOrDefaultAsync(b => b.DeviceCode == deviceCode, ct);
+        var userId = User.GetRequiredUserId();
+        var box = await _db.FoodBoxes.OwnedBy(userId).FirstOrDefaultAsync(b => b.DeviceCode == deviceCode, ct);
         if (box is null) return NotFound(new { error = $"Box '{deviceCode}' not found." });
 
         var expirationUtc = DateTime.SpecifyKind(dto.ExpectedExpirationAt, DateTimeKind.Utc);
@@ -140,7 +146,8 @@ public class FoodItemsController : ControllerBase
         [FromBody] UpdateFoodItemStatusDto dto,
         CancellationToken ct)
     {
-        var item = await _db.FoodItems.FindAsync([id], ct);
+        var userId = User.GetRequiredUserId();
+        var item = await _db.FoodItems.FirstOrDefaultAsync(i => i.Id == id && i.Box!.UserId == userId, ct);
         if (item is null) return NotFound();
 
         item.Status = dto.Status;

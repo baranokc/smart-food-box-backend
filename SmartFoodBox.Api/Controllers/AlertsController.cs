@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SmartFoodBox.Api.Data;
+using SmartFoodBox.Api.Extensions;
 
 namespace SmartFoodBox.Api.Controllers;
 
@@ -23,6 +24,10 @@ public class AlertsController : ControllerBase
         [FromQuery] bool unreadOnly = false,
         CancellationToken ct = default)
     {
+        var userId = User.GetRequiredUserId();
+        if (!await _db.UserOwnsBoxAsync(userId, deviceCode, ct))
+            return NotFound(new { error = $"Box '{deviceCode}' not found." });
+
         var query = _db.Alerts
             .AsNoTracking()
             .Where(a => a.Box!.DeviceCode == deviceCode);
@@ -54,7 +59,8 @@ public class AlertsController : ControllerBase
     [HttpPatch("alerts/{id:long}/read")]
     public async Task<IActionResult> MarkAsRead(long id, CancellationToken ct)
     {
-        var alert = await _db.Alerts.FirstOrDefaultAsync(a => a.Id == id, ct);
+        var userId = User.GetRequiredUserId();
+        var alert = await _db.Alerts.FirstOrDefaultAsync(a => a.Id == id && a.Box!.UserId == userId, ct);
         if (alert is null) return NotFound();
 
         var now = DateTime.UtcNow;
@@ -72,7 +78,9 @@ public class AlertsController : ControllerBase
     [HttpPatch("boxes/{deviceCode}/alerts/read")]
     public async Task<IActionResult> MarkAllAsRead(string deviceCode, CancellationToken ct)
     {
+        var userId = User.GetRequiredUserId();
         var boxId = await _db.FoodBoxes
+            .OwnedBy(userId)
             .Where(b => b.DeviceCode == deviceCode)
             .Select(b => (Guid?)b.Id)
             .FirstOrDefaultAsync(ct);

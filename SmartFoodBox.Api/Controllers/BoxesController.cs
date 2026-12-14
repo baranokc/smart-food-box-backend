@@ -1,9 +1,8 @@
-using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SmartFoodBox.Api.Data;
+using SmartFoodBox.Api.Extensions;
 using SmartFoodBox.Api.Entities;
 using SmartFoodBox.Api.Services;
 
@@ -23,22 +22,14 @@ public class BoxesController : ControllerBase
         _db = db;
     }
 
-    private Guid? GetCurrentUserId()
-    {
-        var raw = User.FindFirstValue(ClaimTypes.NameIdentifier)
-                  ?? User.FindFirstValue(JwtRegisteredClaimNames.Sub);
-        return Guid.TryParse(raw, out var id) ? id : null;
-    }
-
     [HttpGet]
     public async Task<IActionResult> GetAllBoxes(CancellationToken ct)
     {
-        var userId = GetCurrentUserId();
-        if (userId is null) return Unauthorized();
+        var userId = User.GetRequiredUserId();
 
         var boxes = await _db.FoodBoxes
             .AsNoTracking()
-            .Where(b => b.UserId == userId.Value)
+            .Where(b => b.UserId == userId)
             .Select(b => new
             {
                 b.Id,
@@ -68,8 +59,7 @@ public class BoxesController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> CreateBox([FromBody] CreateBoxDto dto, CancellationToken ct)
     {
-        var userId = GetCurrentUserId();
-        if (userId is null) return Unauthorized();
+        var userId = User.GetRequiredUserId();
 
         if (string.IsNullOrWhiteSpace(dto.Name) || string.IsNullOrWhiteSpace(dto.DeviceCode))
             return BadRequest(new { error = "Name and DeviceCode are required." });
@@ -86,7 +76,7 @@ public class BoxesController : ControllerBase
         var box = new FoodBox
         {
             Id = boxId,
-            UserId = userId.Value,
+            UserId = userId,
             Name = dto.Name.Trim(),
             DeviceCode = dto.DeviceCode.Trim(),
             SerialNumber = dto.SerialNumber ?? $"SFB-{Random.Shared.Next(1000, 9999)}",
@@ -108,6 +98,10 @@ public class BoxesController : ControllerBase
         [FromQuery] int limit = 50,
         CancellationToken ct = default)
     {
+        var userId = User.GetRequiredUserId();
+        if (!await _db.UserOwnsBoxAsync(userId, deviceCode, ct))
+            return NotFound(new { error = $"Box '{deviceCode}' not found." });
+
         var query = _db.SensorReadings
             .AsNoTracking()
             .Where(r => r.Sensor!.Box!.DeviceCode == deviceCode);

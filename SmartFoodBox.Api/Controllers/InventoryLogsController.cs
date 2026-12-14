@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SmartFoodBox.Api.Data;
+using SmartFoodBox.Api.Extensions;
 using SmartFoodBox.Api.DTOs;
 using SmartFoodBox.Api.Entities;
 using Microsoft.AspNetCore.Authorization;
@@ -28,7 +29,8 @@ public class InventoryLogsController : ControllerBase
         if (dto.ConsumedQuantity <= 0)
             return BadRequest(new { error = "ConsumedQuantity must be greater than 0." });
 
-        var item = await _db.FoodItems.FindAsync([id], ct);
+        var userId = User.GetRequiredUserId();
+        var item = await _db.FoodItems.FirstOrDefaultAsync(i => i.Id == id && i.Box!.UserId == userId, ct);
         if (item is null) return NotFound(new { error = "Food item not found." });
 
         var log = new ConsumptionHistory
@@ -70,7 +72,8 @@ public class InventoryLogsController : ControllerBase
         if (dto.WastedQuantity <= 0)
             return BadRequest(new { error = "WastedQuantity must be greater than 0." });
 
-        var item = await _db.FoodItems.FindAsync([id], ct);
+        var userId = User.GetRequiredUserId();
+        var item = await _db.FoodItems.FirstOrDefaultAsync(i => i.Id == id && i.Box!.UserId == userId, ct);
         if (item is null) return NotFound(new { error = "Food item not found." });
 
         var log = new FoodWasteLog
@@ -111,6 +114,10 @@ public class InventoryLogsController : ControllerBase
         [FromQuery] int limit = 50,
         CancellationToken ct = default)
     {
+        var userId = User.GetRequiredUserId();
+        if (!await _db.UserOwnsBoxAsync(userId, deviceCode, ct))
+            return NotFound(new { error = $"Box '{deviceCode}' not found." });
+
         var logs = await _db.ConsumptionHistories
             .AsNoTracking()
             .Where(c => c.Box!.DeviceCode == deviceCode)
@@ -136,6 +143,10 @@ public class InventoryLogsController : ControllerBase
         [FromQuery] int limit = 50,
         CancellationToken ct = default)
     {
+        var userId = User.GetRequiredUserId();
+        if (!await _db.UserOwnsBoxAsync(userId, deviceCode, ct))
+            return NotFound(new { error = $"Box '{deviceCode}' not found." });
+
         var logs = await _db.FoodWasteLogs
             .AsNoTracking()
             .Where(w => w.Box!.DeviceCode == deviceCode)

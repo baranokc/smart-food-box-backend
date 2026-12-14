@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SmartFoodBox.Api.Data;
+using SmartFoodBox.Api.Extensions;
 
 namespace SmartFoodBox.Api.Controllers;
 
@@ -23,8 +24,10 @@ public class AnalyticsController : ControllerBase
         [FromQuery] int days = 30,
         CancellationToken ct = default)
     {
+        var userId = User.GetRequiredUserId();
         var box = await _db.FoodBoxes
             .AsNoTracking()
+            .OwnedBy(userId)
             .FirstOrDefaultAsync(b => b.DeviceCode == deviceCode, ct);
 
         if (box is null)
@@ -103,11 +106,8 @@ public class AnalyticsController : ControllerBase
         [FromQuery] int bucketMinutes = 0,
         CancellationToken ct = default)
     {
-        var boxExists = await _db.FoodBoxes
-            .AsNoTracking()
-            .AnyAsync(b => b.DeviceCode == deviceCode, ct);
-
-        if (!boxExists)
+        var userId = User.GetRequiredUserId();
+        if (!await _db.UserOwnsBoxAsync(userId, deviceCode, ct))
             return NotFound(new { error = $"Box '{deviceCode}' not found." });
 
         var lookbackHours = Math.Clamp(hours, 1, 720);

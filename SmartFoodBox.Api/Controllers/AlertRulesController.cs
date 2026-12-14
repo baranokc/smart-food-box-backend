@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SmartFoodBox.Api.Data;
+using SmartFoodBox.Api.Extensions;
 using SmartFoodBox.Api.DTOs;
 using SmartFoodBox.Api.Entities;
 using SmartFoodBox.Api.Services;
@@ -24,8 +25,10 @@ public class AlertRulesController : ControllerBase
     [HttpGet("boxes/{deviceCode}/alert-rules")]
     public async Task<IActionResult> GetRules(string deviceCode, CancellationToken ct)
     {
+        var userId = User.GetRequiredUserId();
         var box = await _db.FoodBoxes
             .AsNoTracking()
+            .OwnedBy(userId)
             .FirstOrDefaultAsync(b => b.DeviceCode == deviceCode, ct);
 
         if (box is null) return NotFound(new { error = $"Box '{deviceCode}' not found." });
@@ -59,8 +62,10 @@ public class AlertRulesController : ControllerBase
         if (!ValidOperators.Contains(dto.ComparisonOperator))
             return BadRequest(new { error = "ComparisonOperator must be one of: >, <, >=, <=" });
 
+        var userId = User.GetRequiredUserId();
         var box = await _db.FoodBoxes
             .Include(b => b.Sensors)
+            .OwnedBy(userId)
             .FirstOrDefaultAsync(b => b.DeviceCode == deviceCode, ct);
 
         if (box is null) return NotFound(new { error = $"Box '{deviceCode}' not found." });
@@ -108,7 +113,8 @@ public class AlertRulesController : ControllerBase
         [FromBody] UpdateAlertRuleDto dto,
         CancellationToken ct)
     {
-        var rule = await _db.AlertRules.FindAsync([id], ct);
+        var userId = User.GetRequiredUserId();
+        var rule = await _db.AlertRules.FirstOrDefaultAsync(r => r.Id == id && r.Box!.UserId == userId, ct);
         if (rule is null) return NotFound();
 
         if (dto.ComparisonOperator is not null)
@@ -139,7 +145,8 @@ public class AlertRulesController : ControllerBase
     [HttpDelete("alert-rules/{id:guid}")]
     public async Task<IActionResult> DeleteRule(Guid id, CancellationToken ct)
     {
-        var rule = await _db.AlertRules.FindAsync([id], ct);
+        var userId = User.GetRequiredUserId();
+        var rule = await _db.AlertRules.FirstOrDefaultAsync(r => r.Id == id && r.Box!.UserId == userId, ct);
         if (rule is null) return NotFound();
 
         _db.AlertRules.Remove(rule);
