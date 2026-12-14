@@ -30,6 +30,11 @@ public static class SensorTypes
 
 public static class BoxProvisioning
 {
+    // Default custom rules for every new box. Values mirror the sensor-level "Critical"
+    // temperature and "Warning" humidity thresholds in TelemetryService; users can edit them.
+    public const double DefaultTempHighThreshold = 8.0;
+    public const double DefaultHumidityHighThreshold = 92.0;
+
     /// <summary>
     /// Returns the box's sensor of the given type, creating and tracking it if missing.
     /// Requires <see cref="FoodBox.Sensors"/> to be loaded.
@@ -57,7 +62,8 @@ public static class BoxProvisioning
     }
 
     /// <summary>
-    /// Adds every standard sensor (temperature, humidity, weight, lid) to a newly created box.
+    /// Adds every standard sensor (temperature, humidity, weight, lid) and the default
+    /// alert rules to a newly created box.
     /// </summary>
     public static void ProvisionNewBox(AppDbContext db, FoodBox box, DateTime now)
     {
@@ -65,5 +71,21 @@ public static class BoxProvisioning
         {
             GetOrAddSensor(db, box, type, now);
         }
+
+        db.AlertRules.AddRange(
+            CreateRule(box, GetOrAddSensor(db, box, SensorTypes.Temperature, now), "TEMP_HIGH", DefaultTempHighThreshold, now),
+            CreateRule(box, GetOrAddSensor(db, box, SensorTypes.Humidity, now), "HUMIDITY_HIGH", DefaultHumidityHighThreshold, now));
     }
+
+    private static AlertRule CreateRule(FoodBox box, Sensor sensor, string ruleType, double threshold, DateTime now) => new()
+    {
+        Id = Guid.NewGuid(),
+        BoxId = box.Id,
+        SensorId = sensor.Id,
+        RuleType = ruleType,
+        ThresholdValue = threshold,
+        ComparisonOperator = ">",
+        IsEnabled = true,
+        CreatedAt = now
+    };
 }

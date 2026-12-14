@@ -573,7 +573,8 @@ namespace SmartFoodBox.Api.Migrations
                 {
                     b.HasOne("SmartFoodBox.Api.Entities.AlertRule", "AlertRule")
                         .WithMany()
-                        .HasForeignKey("AlertRuleId");
+                        .HasForeignKey("AlertRuleId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("SmartFoodBox.Api.Entities.FoodBox", "Box")
                         .WithMany("Alerts")
@@ -583,7 +584,8 @@ namespace SmartFoodBox.Api.Migrations
 
                     b.HasOne("SmartFoodBox.Api.Entities.Sensor", "Sensor")
                         .WithMany()
-                        .HasForeignKey("SensorId");
+                        .HasForeignKey("SensorId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("AlertRule");
 
@@ -602,7 +604,8 @@ namespace SmartFoodBox.Api.Migrations
 
                     b.HasOne("SmartFoodBox.Api.Entities.Sensor", "Sensor")
                         .WithMany()
-                        .HasForeignKey("SensorId");
+                        .HasForeignKey("SensorId")
+                        .OnDelete(DeleteBehavior.Cascade);
 
                     b.Navigation("Box");
 
@@ -677,7 +680,8 @@ namespace SmartFoodBox.Api.Migrations
                 {
                     b.HasOne("SmartFoodBox.Api.Entities.Alert", "Alert")
                         .WithMany()
-                        .HasForeignKey("AlertId");
+                        .HasForeignKey("AlertId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("SmartFoodBox.Api.Entities.User", "User")
                         .WithMany("Notifications")

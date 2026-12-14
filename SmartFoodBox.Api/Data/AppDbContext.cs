@@ -37,6 +37,33 @@ public class AppDbContext : DbContext
             e.HasIndex(r => new { r.SensorId, r.RecordedAt });
         });
 
+        // A rule bound to a removed sensor is meaningless, so it goes with the sensor.
+        modelBuilder.Entity<AlertRule>()
+            .HasOne(r => r.Sensor)
+            .WithMany()
+            .HasForeignKey(r => r.SensorId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // Alerts and notifications are history: keep them when their rule, sensor or alert is removed.
+        modelBuilder.Entity<Alert>(e =>
+        {
+            e.HasOne(a => a.AlertRule)
+                .WithMany()
+                .HasForeignKey(a => a.AlertRuleId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            e.HasOne(a => a.Sensor)
+                .WithMany()
+                .HasForeignKey(a => a.SensorId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<Notification>()
+            .HasOne(n => n.Alert)
+            .WithMany()
+            .HasForeignKey(n => n.AlertId)
+            .OnDelete(DeleteBehavior.SetNull);
+
         // Reference data: food storage profiles defined by the bioengineering team.
         // Users, boxes and sensors are not seeded; boxes are registered via POST /api/boxes.
         modelBuilder.Entity<FoodCategory>().HasData(

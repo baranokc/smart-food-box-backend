@@ -133,35 +133,4 @@ public class BoxesController : ControllerBase
 
         return Ok(readings);
     }
-
-    [HttpGet("{deviceCode}/alerts")]
-    public async Task<IActionResult> GetAlerts(
-        string deviceCode,
-        [FromQuery] bool unreadOnly = false,
-        CancellationToken ct = default)
-    {
-        var query = _db.Alerts
-            .AsNoTracking()
-            .Where(a => a.Box!.DeviceCode == deviceCode);
-
-        if (unreadOnly)
-        {
-            query = query.Where(a => !a.IsRead);
-        }
-
-        var alerts = await query
-            .OrderByDescending(a => a.CreatedAt)
-            .Take(100)
-            .Select(a => new
-            {
-                a.Id,
-                a.Message,
-                a.Severity,
-                a.IsRead,
-                a.CreatedAt
-            })
-            .ToListAsync(ct);
-
-        return Ok(alerts);
-    }
 }
