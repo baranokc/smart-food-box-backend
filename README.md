@@ -142,7 +142,7 @@ only return boxes owned by the caller; another user's box returns `404`.
 | Auth | `POST /api/auth/register` | Create an account, returns a JWT |
 | | `POST /api/auth/login` | Log in with email or user name, returns a JWT |
 | | `GET /api/auth/me` | Current user |
-| Boxes | `GET /api/boxes` | Boxes with sensors, latest readings and lid state |
+| Boxes | `GET /api/boxes` | Boxes with sensors, latest readings, lid state and latest weight |
 | | `POST /api/boxes` | Register a box (creates 4 sensors and default alert rules) |
 | | `GET /api/boxes/{deviceCode}/readings` | Latest readings (`sensorType`, `limit`) |
 | Analytics | `GET /api/boxes/{deviceCode}/analytics/readings` | Time series (`sensorType`, `hours`, `bucketMinutes`) |

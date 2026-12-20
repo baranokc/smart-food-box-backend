@@ -40,6 +40,13 @@ public class BoxesController : ControllerBase
                 b.LastSeenAt,
                 b.IsLidOpen,
                 b.LidOpenedAt,
+                // Latest load-cell reading in grams (null until the box reports weight)
+                Weight = b.Sensors
+                    .Where(s => s.SensorType == SensorTypes.Weight)
+                    .SelectMany(s => s.Readings)
+                    .OrderByDescending(r => r.RecordedAt)
+                    .Select(r => (double?)r.Value)
+                    .FirstOrDefault(),
                 Sensors = b.Sensors.Select(s => new
                 {
                     s.Id,
