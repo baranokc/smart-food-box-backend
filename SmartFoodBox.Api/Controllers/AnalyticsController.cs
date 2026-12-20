@@ -11,6 +11,9 @@ namespace SmartFoodBox.Api.Controllers;
 [Route("api/boxes/{deviceCode}/analytics")]
 public class AnalyticsController : ControllerBase
 {
+    private const int MaxRawReadings = 2000;
+    private const int MaxReadingsForBuckets = 20000;
+
     private readonly AppDbContext _db;
 
     public AnalyticsController(AppDbContext db)
@@ -123,9 +126,14 @@ public class AnalyticsController : ControllerBase
             query = query.Where(r => r.Sensor!.SensorType.ToLower() == normalized);
         }
 
-        var rawReadings = await query
-            .OrderBy(r => r.RecordedAt)
-            .Take(2000)
+        // Keep the most recent readings when the window holds more than the limit, so charts
+        // always include the latest data; the response stays in chronological order.
+        var limit = bucketMinutes <= 0 ? MaxRawReadings : MaxReadingsForBuckets;
+
+        var rawReadings = (await query
+            .OrderByDescending(r => r.RecordedAt)
+            .ThenByDescending(r => r.Id)
+            .Take(limit)
             .Select(r => new
             {
                 r.Id,
@@ -135,7 +143,10 @@ public class AnalyticsController : ControllerBase
                 r.Status,
                 r.RecordedAt
             })
-            .ToListAsync(ct);
+            .ToListAsync(ct))
+            .OrderBy(r => r.RecordedAt)
+            .ThenBy(r => r.Id)
+            .ToList();
 
         if (bucketMinutes <= 0)
         {
