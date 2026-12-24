@@ -204,18 +204,21 @@ public class TelemetryService
             if (item.Category is null) continue;
             var cat = item.Category;
 
+            // The gap since the last message can predate the item; only charge the time it was in the box
+            var exposureHours = Math.Clamp((now - item.StoredAt).TotalHours, 0, deltaHours);
+
             bool outsideSafeTemp = temp.HasValue && (temp.Value < cat.MinSafeTemp || temp.Value > cat.MaxSafeTemp);
             bool outsideSafeRh = rh.HasValue && (rh.Value < cat.MinSafeRh || rh.Value > cat.MaxSafeRh);
 
             // Apply cumulative shelf-life loss when outside safe storage ranges
-            if ((outsideSafeTemp || outsideSafeRh) && deltaHours > 0)
+            if ((outsideSafeTemp || outsideSafeRh) && exposureHours > 0)
             {
                 var multiplier = cat.HourlyLossMultiplier;
                 // Spoilage accelerates sharply for dry grains/seeds when RH > 65%
                 if (cat.Name.Contains("Dry") && rh.HasValue && rh.Value > 65.0)
                     multiplier *= 2.0;
 
-                item.AccumulatedShelfLifeLossHours += deltaHours * multiplier;
+                item.AccumulatedShelfLifeLossHours += exposureHours * multiplier;
             }
 
             // Critical alarm trigger evaluation
@@ -224,7 +227,7 @@ public class TelemetryService
 
             if (tempAlarm || rhAlarm)
             {
-                item.AlarmExposureHours += deltaHours;
+                item.AlarmExposureHours += exposureHours;
 
                 if (item.AlarmExposureHours >= cat.SpoilageBufferHours && item.Status != "Spoiled")
                 {

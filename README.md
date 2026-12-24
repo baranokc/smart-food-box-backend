@@ -128,7 +128,7 @@ Each food item belongs to a category with storage thresholds defined by the bioe
 | Cooked Leftovers | 0–4 | 80–90 | > 5.0 | > 92 | 3 | 4 | 3.5× |
 
 - **Outside the safe range:** extra shelf-life loss accumulates at `elapsed hours × loss multiplier`
-  (doubled for dry grains above 65 % RH).
+  (doubled for dry grains above 65 % RH). Time before the item was added to the box is not counted.
 - **Above an alarm trigger:** the item becomes `Risk`; after the spoilage buffer is exceeded it
   becomes `Spoiled`. Both transitions create alerts.
 - **Remaining shelf life** = total shelf life − elapsed time − accumulated loss. Items with ≤ 24 h
