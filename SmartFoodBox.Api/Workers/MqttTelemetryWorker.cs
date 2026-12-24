@@ -79,18 +79,31 @@ public class MqttTelemetryWorker : BackgroundService
             }
         };
 
+        var subscribed = false;
+
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
                 if (!mqttClient.IsConnected)
                 {
+                    subscribed = false;
                     await mqttClient.ConnectAsync(clientOptions, stoppingToken);
+                }
+
+                // Tracked separately from the connection: the broker can accept the client but refuse the topic
+                if (!subscribed)
+                {
                     var subscribeOptions = factory.CreateSubscribeOptionsBuilder()
                         .WithTopicFilter(topic)
                         .Build();
 
-                    await mqttClient.SubscribeAsync(subscribeOptions, stoppingToken);
+                    var result = await mqttClient.SubscribeAsync(subscribeOptions, stoppingToken);
+                    var refused = result.Items.FirstOrDefault(i => i.ResultCode > MqttClientSubscribeResultCode.GrantedQoS2);
+                    if (refused is not null)
+                        throw new InvalidOperationException($"subscription to '{topic}' was refused: {refused.ResultCode}");
+
+                    subscribed = true;
                     _logger.LogInformation("Connected to MQTT broker at {Host}:{Port} (TLS: {UseTls}) and subscribed to '{Topic}'.", brokerHost, brokerPort, useTls, topic);
                 }
             }
