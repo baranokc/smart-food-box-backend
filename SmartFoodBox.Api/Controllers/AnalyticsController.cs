@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SmartFoodBox.Api.Data;
 using SmartFoodBox.Api.Extensions;
+using SmartFoodBox.Api.Services;
 
 namespace SmartFoodBox.Api.Controllers;
 
@@ -37,7 +38,8 @@ public class AnalyticsController : ControllerBase
             return NotFound(new { error = $"Box '{deviceCode}' not found." });
 
         var periodDays = Math.Clamp(days, 1, 365);
-        var since = DateTime.UtcNow.AddDays(-periodDays);
+        var now = DateTime.UtcNow;
+        var since = now.AddDays(-periodDays);
 
         var consumptions = await _db.ConsumptionHistories
             .AsNoTracking()
@@ -49,17 +51,22 @@ public class AnalyticsController : ControllerBase
             .Where(w => w.BoxId == box.Id && w.LoggedAt >= since)
             .ToListAsync(ct);
 
-        var inventoryByStatus = await _db.FoodItems
+        var items = await _db.FoodItems
             .AsNoTracking()
             .Where(i => i.BoxId == box.Id)
-            .GroupBy(i => i.Status)
+            .Select(i => new { i.Status, i.Quantity, i.ExpectedExpirationAt, i.AccumulatedShelfLifeLossHours })
+            .ToListAsync(ct);
+
+        var inventoryByStatus = items
+            .GroupBy(i => FoodFreshness.Evaluate(
+                i.Status, i.ExpectedExpirationAt, i.AccumulatedShelfLifeLossHours, now).Status)
             .Select(g => new
             {
                 Status = g.Key,
                 ItemCount = g.Count(),
                 TotalQuantity = Math.Round(g.Sum(x => x.Quantity), 2)
             })
-            .ToListAsync(ct);
+            .ToList();
 
         var totalConsumedQty = Math.Round(consumptions.Sum(c => c.ConsumedQuantity), 2);
         var totalWastedQty = Math.Round(wastes.Sum(w => w.WastedQuantity), 2);

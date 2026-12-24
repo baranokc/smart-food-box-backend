@@ -134,6 +134,10 @@ Each food item belongs to a category with storage thresholds defined by the bioe
 - **Remaining shelf life** = total shelf life − elapsed time − accumulated loss. Items with ≤ 24 h
   left become `Risk`, items with none left become `Spoiled`.
 
+`GET /api/boxes/{deviceCode}/items` returns `freshnessStatus` (`Fresh`, `Risk`, `Spoiled` or `Consumed`)
+and `estimatedRemainingDays`. Both include the accumulated loss and are evaluated at request time, so
+they stay correct while the box is offline. Items with 2 days or less left are shown as `Risk`.
+
 ## REST API
 
 All endpoints except register/login require `Authorization: Bearer <token>`. Box-scoped endpoints

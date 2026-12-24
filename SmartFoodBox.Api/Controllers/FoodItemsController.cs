@@ -4,6 +4,7 @@ using SmartFoodBox.Api.Data;
 using SmartFoodBox.Api.Extensions;
 using SmartFoodBox.Api.DTOs;
 using SmartFoodBox.Api.Entities;
+using SmartFoodBox.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 
 namespace SmartFoodBox.Api.Controllers;
@@ -39,15 +40,7 @@ public class FoodItemsController : ControllerBase
         if (!await _db.UserOwnsBoxAsync(userId, deviceCode, ct))
             return NotFound(new { error = $"Box '{deviceCode}' not found." });
 
-        var latestTemp = await _db.SensorReadings
-            .AsNoTracking()
-            .Where(r => r.Sensor!.Box!.DeviceCode == deviceCode && r.Sensor.SensorType == "Temperature")
-            .OrderByDescending(r => r.RecordedAt)
-            .Select(r => new { r.Status })
-            .FirstOrDefaultAsync(ct);
-
-        bool hasTempRisk = latestTemp?.Status is "Warning" or "Critical";
-        var today = DateTime.UtcNow.Date;
+        var now = DateTime.UtcNow;
 
         var rawItems = await _db.FoodItems
             .AsNoTracking()
@@ -63,19 +56,15 @@ public class FoodItemsController : ControllerBase
                 i.StoredAt,
                 i.ExpectedExpirationAt,
                 i.Status,
+                i.AccumulatedShelfLifeLossHours,
                 i.Notes
             })
             .ToListAsync(ct);
 
         var items = rawItems.Select(i =>
         {
-            int remainingDays = (i.ExpectedExpirationAt.Date - today).Days;
-
-            string freshnessStatus = (i.Status == "Spoiled" || remainingDays <= 0)
-                ? "Spoiled"
-                : (remainingDays <= 2 || hasTempRisk)
-                    ? "Risk"
-                    : "Fresh";
+            var (freshnessStatus, remainingDays) = FoodFreshness.Evaluate(
+                i.Status, i.ExpectedExpirationAt, i.AccumulatedShelfLifeLossHours, now);
 
             return new
             {
@@ -107,8 +96,8 @@ public class FoodItemsController : ControllerBase
         if (box is null) return NotFound(new { error = $"Box '{deviceCode}' not found." });
 
         var expirationUtc = DateTime.SpecifyKind(dto.ExpectedExpirationAt, DateTimeKind.Utc);
-        int remainingDays = (expirationUtc.Date - DateTime.UtcNow.Date).Days;
-        string freshnessStatus = remainingDays <= 0 ? "Spoiled" : remainingDays <= 2 ? "Risk" : "Fresh";
+        var now = DateTime.UtcNow;
+        var (freshnessStatus, remainingDays) = FoodFreshness.Evaluate("Fresh", expirationUtc, 0, now);
 
         var item = new FoodItem
         {
@@ -118,7 +107,7 @@ public class FoodItemsController : ControllerBase
             Name = dto.Name,
             Quantity = dto.Quantity,
             QuantityUnit = dto.QuantityUnit,
-            StoredAt = DateTime.UtcNow,
+            StoredAt = now,
             ExpectedExpirationAt = expirationUtc,
             Status = "Fresh",
             Notes = dto.Notes
