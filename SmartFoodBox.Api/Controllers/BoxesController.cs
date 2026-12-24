@@ -16,16 +16,19 @@ public record CreateBoxDto(string Name, string DeviceCode, string? SerialNumber,
 public class BoxesController : ControllerBase
 {
     private readonly AppDbContext _db;
+    private readonly TimeSpan _offlineAfter;
 
-    public BoxesController(AppDbContext db)
+    public BoxesController(AppDbContext db, IConfiguration config)
     {
         _db = db;
+        _offlineAfter = TimeSpan.FromSeconds(config.GetValue("TelemetrySettings:OfflineAfterSeconds", 120));
     }
 
     [HttpGet]
     public async Task<IActionResult> GetAllBoxes(CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
+        var onlineSince = DateTime.UtcNow - _offlineAfter;
 
         var boxes = await _db.FoodBoxes
             .AsNoTracking()
@@ -35,7 +38,8 @@ public class BoxesController : ControllerBase
                 b.Id,
                 b.Name,
                 b.DeviceCode,
-                b.ConnectionStatus,
+                // A powered-off box cannot report itself offline, so derive the status from its last message
+                ConnectionStatus = b.LastSeenAt >= onlineSince ? "Online" : "Offline",
                 b.BatteryLevel,
                 b.LastSeenAt,
                 b.IsLidOpen,

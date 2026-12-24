@@ -95,7 +95,9 @@ smartbox/{deviceCode}/telemetry
 
 For every message, `TelemetryService`:
 
-1. Marks the box `Online` and updates `lastSeenAt` (and `batteryLevel` if present).
+1. Updates `lastSeenAt` (and `batteryLevel` if present). `GET /api/boxes` reports a box as `Online`
+   while its last message is at most 2 minutes old, otherwise `Offline`
+   (`TelemetrySettings:OfflineAfterSeconds`; keep it well above the firmware's send interval).
 2. Stores one `SensorReading` per field with a status:
 
    | Sensor | Normal | Warning | Critical |
