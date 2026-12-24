@@ -13,6 +13,9 @@ namespace SmartFoodBox.Api.Controllers;
 [Authorize]
 public class InventoryLogsController : ControllerBase
 {
+    // Absorbs floating point noise when an item is used up in several steps
+    private const double QuantityTolerance = 1e-6;
+
     private readonly AppDbContext _db;
 
     public InventoryLogsController(AppDbContext db)
@@ -33,6 +36,9 @@ public class InventoryLogsController : ControllerBase
         var item = await _db.FoodItems.FirstOrDefaultAsync(i => i.Id == id && i.Box!.UserId == userId, ct);
         if (item is null) return NotFound(new { error = "Food item not found." });
 
+        if (dto.ConsumedQuantity > item.Quantity + QuantityTolerance)
+            return BadRequest(new { error = $"ConsumedQuantity cannot exceed the remaining quantity ({item.Quantity} {item.QuantityUnit})." });
+
         var log = new ConsumptionHistory
         {
             Id = Guid.NewGuid(),
@@ -44,7 +50,7 @@ public class InventoryLogsController : ControllerBase
             ConsumedAt = DateTime.UtcNow
         };
 
-        item.Quantity = Math.Max(0, item.Quantity - dto.ConsumedQuantity);
+        item.Quantity = Subtract(item.Quantity, dto.ConsumedQuantity);
         if (item.Quantity == 0)
             item.Status = "Consumed";
 
@@ -76,6 +82,9 @@ public class InventoryLogsController : ControllerBase
         var item = await _db.FoodItems.FirstOrDefaultAsync(i => i.Id == id && i.Box!.UserId == userId, ct);
         if (item is null) return NotFound(new { error = "Food item not found." });
 
+        if (dto.WastedQuantity > item.Quantity + QuantityTolerance)
+            return BadRequest(new { error = $"WastedQuantity cannot exceed the remaining quantity ({item.Quantity} {item.QuantityUnit})." });
+
         var log = new FoodWasteLog
         {
             Id = Guid.NewGuid(),
@@ -88,7 +97,7 @@ public class InventoryLogsController : ControllerBase
             LoggedAt = DateTime.UtcNow
         };
 
-        item.Quantity = Math.Max(0, item.Quantity - dto.WastedQuantity);
+        item.Quantity = Subtract(item.Quantity, dto.WastedQuantity);
         if (item.Quantity == 0)
             item.Status = "Spoiled";
 
@@ -106,6 +115,12 @@ public class InventoryLogsController : ControllerBase
             log.Reason,
             log.LoggedAt
         });
+    }
+
+    private static double Subtract(double quantity, double amount)
+    {
+        var remaining = quantity - amount;
+        return remaining <= QuantityTolerance ? 0 : remaining;
     }
 
     [HttpGet("boxes/{deviceCode}/consumption-history")]

@@ -25,5 +25,5 @@ public record CreateFoodItemDto(
 );
 
 public record UpdateFoodItemStatusDto(
-    string Status // "Fresh", "Consumed", "Expired"
+    string Status // "Fresh", "Risk", "Consumed", "Spoiled" ("Expired" is stored as "Spoiled")
 );

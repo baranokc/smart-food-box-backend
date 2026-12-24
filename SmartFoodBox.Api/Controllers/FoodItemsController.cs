@@ -14,6 +14,7 @@ namespace SmartFoodBox.Api.Controllers;
 [Authorize]
 public class FoodItemsController : ControllerBase
 {
+    private static readonly string[] ValidStatuses = ["Fresh", "Risk", "Consumed", "Spoiled"];
     private readonly AppDbContext _db;
 
     public FoodItemsController(AppDbContext db)
@@ -91,9 +92,18 @@ public class FoodItemsController : ControllerBase
         [FromBody] CreateFoodItemDto dto,
         CancellationToken ct)
     {
+        if (string.IsNullOrWhiteSpace(dto.Name))
+            return BadRequest(new { error = "Name is required." });
+
+        if (dto.Quantity <= 0)
+            return BadRequest(new { error = "Quantity must be greater than 0." });
+
         var userId = User.GetRequiredUserId();
         var box = await _db.FoodBoxes.OwnedBy(userId).FirstOrDefaultAsync(b => b.DeviceCode == deviceCode, ct);
         if (box is null) return NotFound(new { error = $"Box '{deviceCode}' not found." });
+
+        if (!await _db.FoodCategories.AnyAsync(c => c.Id == dto.CategoryId && c.IsActive, ct))
+            return BadRequest(new { error = "CategoryId is not a known food category." });
 
         var expirationUtc = DateTime.SpecifyKind(dto.ExpectedExpirationAt, DateTimeKind.Utc);
         var now = DateTime.UtcNow;
@@ -135,11 +145,16 @@ public class FoodItemsController : ControllerBase
         [FromBody] UpdateFoodItemStatusDto dto,
         CancellationToken ct)
     {
+        // "Expired" is accepted from clients and stored as "Spoiled"
+        var requested = dto.Status == "Expired" ? "Spoiled" : dto.Status;
+        if (!ValidStatuses.Contains(requested))
+            return BadRequest(new { error = $"Status must be one of: {string.Join(", ", ValidStatuses)}" });
+
         var userId = User.GetRequiredUserId();
         var item = await _db.FoodItems.FirstOrDefaultAsync(i => i.Id == id && i.Box!.UserId == userId, ct);
         if (item is null) return NotFound();
 
-        item.Status = dto.Status;
+        item.Status = requested;
         await _db.SaveChangesAsync(ct);
 
         return Ok(new { item.Id, item.Status });
