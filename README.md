@@ -108,7 +108,7 @@ For every message, `TelemetryService`:
    | Lid | closed, or open < 5 min | open ≥ 5 min | — |
 
 3. Evaluates the box's **alert rules** (e.g. `Temperature > 8`, `Weight < 100`). A triggered rule
-   creates an `Alert` and a `Notification`, at most once per 15 minutes while unread.
+   creates an `Alert` and a `Notification`, at most once per 15 minutes.
 4. Raises a **lid-left-open** alert once per opening when the lid stays open for 5+ minutes.
 5. Runs the **spoilage engine** for every `Fresh`/`Risk` food item in the box (see below).
 

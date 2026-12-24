@@ -165,11 +165,10 @@ public class TelemetryService
 
             if (!triggered) continue;
 
-            // Avoid duplicate unread alerts for the same rule within 15 minutes
+            // At most one alert per rule every 15 minutes, even if the previous one was already read
             var recentExists = await _db.Alerts.AnyAsync(a =>
                 a.BoxId == box.Id &&
                 a.AlertRuleId == rule.Id &&
-                !a.IsRead &&
                 a.CreatedAt > now.AddMinutes(-15), ct);
 
             if (recentExists) continue;
